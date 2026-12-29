@@ -4,6 +4,10 @@ Người ta bảo chỉ cần 8 prompt là có một game 3D chơi được từ
 
 Kết quả là **Phố Cổ Moto**: một trang tĩnh, mở bằng trình duyệt, lái bằng bàn phím hoặc nút trên điện thoại. Không có bundler. Three.js nằm sẵn trong repo.
 
+Chơi: [https://xgranata.github.io/pho-co-moto-3d/](https://xgranata.github.io/pho-co-moto-3d/)
+
+Mã nguồn: [https://github.com/xgranata/pho-co-moto-3d](https://github.com/xgranata/pho-co-moto-3d)
+
 ![Menu Phố Cổ Moto](images/step-08-menu.png)
 
 ![Một đoạn phố khi đang chơi](images/step-08-play.png)
@@ -341,6 +345,10 @@ Ghi chú thật: câu "xem như người mới" bắt được lỗi mà bảy b
 Một ván đầy đủ đi hết 18 vòng. Bản tự lái về đích sau 107,9 giây, 0 lần va chạm, điểm 4470. Người chơi thật sẽ va nhiều hơn, vì phố hẹp và có xe đỗ. Lần chơi lại sau khi sửa camera vẫn qua được hai cua đầu mà không bị dính lề.
 
 Game vẫn là hình khối low-poly. Nhà chưa giống ảnh phố cổ thật. Xe máy chưa có hoạt ảnh bánh. Tiếng máy là một dao động đơn giản. Đổi lại, trang chạy không cần cài gì, và mở được trên điện thoại.
+
+Bản chơi được: [https://xgranata.github.io/pho-co-moto-3d/](https://xgranata.github.io/pho-co-moto-3d/)
+
+Repo: [https://github.com/xgranata/pho-co-moto-3d](https://github.com/xgranata/pho-co-moto-3d)
 
 ## Mẹo nếu bạn làm lại
 

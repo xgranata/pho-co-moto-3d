@@ -4,6 +4,10 @@
 
 ![Phố Cổ Moto](docs/images/step-08-play.png)
 
+Chơi online: [https://xgranata.github.io/pho-co-moto-3d/](https://xgranata.github.io/pho-co-moto-3d/)
+
+Mã nguồn: [https://github.com/xgranata/pho-co-moto-3d](https://github.com/xgranata/pho-co-moto-3d)
+
 ## Chơi
 
 Máy tính: `W` hoặc mũi tên lên để ga, `S` hoặc mũi tên xuống để phanh, `A`/`D` hoặc mũi tên trái/phải để lái.
@@ -34,6 +38,6 @@ Bộ prompt lấy từ bài của [@cryptowluha](https://x.com/cryptowluha/statu
 
 ## English
 
-Phố Cổ Moto is a static Three.js motorbike race through Hanoi's Old Quarter. Open it with a local static server, or host the folder as-is. Keyboard: WASD or arrows. Phone: on-screen buttons. Ride through 18 gold rings before the 200 second timer ends.
+Phố Cổ Moto is a static Three.js motorbike race through Hanoi's Old Quarter. Play it at [https://xgranata.github.io/pho-co-moto-3d/](https://xgranata.github.io/pho-co-moto-3d/). Source: [https://github.com/xgranata/pho-co-moto-3d](https://github.com/xgranata/pho-co-moto-3d). Open it with a local static server, or host the folder as-is. Keyboard: WASD or arrows. Phone: on-screen buttons. Ride through 18 gold rings before the 200 second timer ends.
 
 The eight prompts, the Vietnamese tutorial, and the unposted X thread are linked above. MIT license: [LICENSE](LICENSE).
