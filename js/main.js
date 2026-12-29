@@ -16,13 +16,13 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x8ea0ad);
-scene.fog = new THREE.Fog(0x8a9094, 16, 62);
+scene.background = new THREE.Color(0xc9b39a);
+scene.fog = new THREE.Fog(0xc4b19a, 28, 92);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 200);
-scene.add(new THREE.HemisphereLight(0xd5e2ea, 0x6a5848, 1.05));
-const sun = new THREE.DirectionalLight(0xffe2c4, 0.85);
-sun.position.set(6, 16, 4);
+scene.add(new THREE.HemisphereLight(0xffe6cc, 0x5a4638, 0.95));
+const sun = new THREE.DirectionalLight(0xffc48a, 1.15);
+sun.position.set(10, 14, -2);
 scene.add(sun);
 const shopGlow = new THREE.PointLight(0xffb15a, 1.4, 18);
 shopGlow.position.set(0, 2.4, 12);
@@ -92,19 +92,35 @@ function addBox(w, h, d, mat, x, y, z, solid = true) {
 
 function addShophouse(x, z, w, d, h, color, face) {
   addBox(w, h, d, plaster(color), x, h / 2, z);
+  // Ground-floor band and roof lip so the house is not one blank slab.
+  const band = face === "left" || face === "right";
+  if (band) {
+    const inward = face === "left" ? 1 : -1;
+    addBox(0.12, 2.5, d + 0.04, plaster(0x8d6a45), x + inward * (w / 2 + 0.02), 1.25, z, false);
+    addBox(w + 0.2, 0.18, d + 0.15, plaster(0x6d6258), x, h + 0.05, z, false);
+  }
   const inward = face === "left" ? 1 : face === "right" ? -1 : 0;
   const along = face === "north" ? -1 : face === "south" ? 1 : 0;
   const shopX = x + inward * (w / 2 + 0.04);
   const shopZ = z + along * (d / 2 + 0.04);
   if (inward !== 0) {
-    addBox(0.08, 2.1, d * 0.62, mats.shutter, shopX, 1.15, z, false);
+    addBox(0.06, 2.15, d * 0.66, plaster(0x2a211c), shopX, 1.15, z, false);
+    for (let s = 0; s < 7; s++) {
+      addBox(0.05, 0.08, d * 0.62, mats.shutter, shopX + inward * 0.03, 0.35 + s * 0.26, z, false);
+    }
     addBox(0.7, 0.08, d * 0.7, mats.awning, x + inward * (w / 2 + 0.35), 2.35, z, false);
     addBox(0.06, 0.42, 1.6, plaster(0x1f4e79), shopX, 2.7, z, false);
-    addBox(0.08, 0.9, 0.7, mats.window, shopX, 3.5, z - 1.1, false);
-    addBox(0.08, 0.9, 0.7, mats.window, shopX, 3.5, z + 1.1, false);
+    addBox(0.28, 0.28, 0.4, plaster(0xc4a15a), shopX + inward * 0.2, 0.2, z - 0.8, false);
+    addBox(0.24, 0.22, 0.34, plaster(0x3d6b45), shopX + inward * 0.2, 0.18, z + 0.7, false);
+    addBox(0.1, 1.05, 0.86, plaster(0x5c4636), shopX, 3.5, z - 1.1, false);
+    addBox(0.1, 1.05, 0.86, plaster(0x5c4636), shopX, 3.5, z + 1.1, false);
+    addBox(0.08, 0.9, 0.7, mats.window, shopX + inward * 0.02, 3.5, z - 1.1, false);
+    addBox(0.08, 0.9, 0.7, mats.window, shopX + inward * 0.02, 3.5, z + 1.1, false);
     if (h > 7) {
-      addBox(0.08, 0.8, 0.7, mats.window, shopX, 5.3, z - 1.1, false);
-      addBox(0.08, 0.8, 0.7, mats.window, shopX, 5.3, z + 1.1, false);
+      addBox(0.1, 0.95, 0.86, plaster(0x5c4636), shopX, 5.3, z - 1.1, false);
+      addBox(0.1, 0.95, 0.86, plaster(0x5c4636), shopX, 5.3, z + 1.1, false);
+      addBox(0.08, 0.8, 0.7, mats.window, shopX + inward * 0.02, 5.3, z - 1.1, false);
+      addBox(0.08, 0.8, 0.7, mats.window, shopX + inward * 0.02, 5.3, z + 1.1, false);
     }
   } else {
     addBox(w * 0.62, 2.1, 0.08, mats.shutter, x, 1.15, shopZ, false);
@@ -115,13 +131,23 @@ function addShophouse(x, z, w, d, h, color, face) {
 }
 
 function addLantern(x, y, z) {
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), mats.lantern);
-  lamp.scale.set(1, 1.25, 1);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.7, 5), mats.wire);
+  cord.position.set(x, y + 0.55, z);
+  scene.add(cord);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), mats.lantern);
+  lamp.scale.set(1, 1.35, 1);
   lamp.position.set(x, y, z);
   scene.add(lamp);
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.08, 8), mats.awning);
-  cap.position.set(x, y + 0.32, z);
+  const rib = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.012, 6, 12), mats.awning);
+  rib.rotation.x = Math.PI / 2;
+  rib.position.set(x, y, z);
+  scene.add(rib);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.05, 8), mats.awning);
+  cap.position.set(x, y + 0.22, z);
   scene.add(cap);
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.22, 6), mats.awning);
+  tassel.position.set(x, y - 0.28, z);
+  scene.add(tassel);
 }
 
 function addWire(x1, z1, x2, z2, y) {
@@ -136,20 +162,25 @@ function addWire(x1, z1, x2, z2, y) {
 
 function addScooter(x, z, color, yaw = 0) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 1.15), plaster(color));
-  body.position.y = 0.48;
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.42), mats.tire);
-  seat.position.set(0, 0.7, -0.12);
-  const wheelF = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10), mats.tire);
-  wheelF.rotation.z = Math.PI / 2;
-  wheelF.position.set(0, 0.22, 0.42);
+  const paint = plaster(color);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.7), paint);
+  deck.position.set(0, 0.34, -0.02);
+  const shield = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.08), paint);
+  shield.position.set(0, 0.58, 0.38);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.08, 0.36), mats.tire);
+  seat.position.set(0, 0.62, -0.22);
+  const wheelF = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.035, 6, 12), mats.tire);
+  wheelF.rotation.y = Math.PI / 2;
+  wheelF.position.set(0, 0.2, 0.4);
   const wheelB = wheelF.clone();
-  wheelB.position.z = -0.4;
-  group.add(body, seat, wheelF, wheelB);
+  wheelB.position.z = -0.38;
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.03, 0.03), mats.tire);
+  bar.position.set(0, 0.82, 0.34);
+  group.add(deck, shield, seat, wheelF, wheelB, bar);
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
   scene.add(group);
-  colliders.push({ minX: x - 0.45, maxX: x + 0.45, minZ: z - 0.7, maxZ: z + 0.7 });
+  colliders.push({ minX: x - 0.42, maxX: x + 0.42, minZ: z - 0.62, maxZ: z + 0.62 });
   return group;
 }
 
@@ -234,22 +265,42 @@ addLantern(18.2, 3.4, finishZ);
 addLantern(21.8, 3.4, finishZ);
 
 const bike = new THREE.Group();
-const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 1.35), mats.bike);
-body.position.y = 0.52;
-const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.46), mats.tire);
-seat.position.set(0, 0.74, -0.12);
-const rider = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 0.28), mats.rider);
-rider.position.set(0, 1.12, -0.04);
-const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 10), mats.hat);
-hat.position.set(0, 1.52, -0.04);
-const wheelF = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.1, 12), mats.tire);
-wheelF.rotation.z = Math.PI / 2;
+const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.95), mats.bike);
+body.position.set(0, 0.5, -0.02);
+const tank = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8), mats.bike);
+tank.scale.set(0.9, 0.7, 1.3);
+tank.position.set(0, 0.68, 0.18);
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.4), mats.tire);
+seat.position.set(0, 0.7, -0.28);
+const fender = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.42), mats.bike);
+fender.position.set(0, 0.48, 0.55);
+const rider = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.38, 4, 8), mats.rider);
+rider.position.set(0, 1.12, -0.08);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), plaster(0xc4a484));
+head.position.set(0, 1.48, -0.06);
+const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), plaster(0xe8e2d6));
+helmet.scale.set(1, 0.75, 1.05);
+helmet.position.set(0, 1.54, -0.06);
+const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.045, 0.28, 3, 6), mats.rider);
+armL.position.set(-0.2, 1.12, 0.16);
+armL.rotation.x = 0.9;
+const armR = armL.clone();
+armR.position.x = 0.2;
+const wheelF = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 16), mats.tire);
+wheelF.rotation.y = Math.PI / 2;
 wheelF.position.set(0, 0.26, 0.58);
 const wheelB = wheelF.clone();
-wheelB.position.z = -0.52;
-const bar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.05), mats.tire);
-bar.position.set(0, 0.95, 0.42);
-bike.add(body, seat, rider, hat, wheelF, wheelB, bar);
+wheelB.position.z = -0.5;
+const hubF = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 8), plaster(0xb0b0b0));
+hubF.rotation.z = Math.PI / 2;
+hubF.position.copy(wheelF.position);
+const hubB = hubF.clone();
+hubB.position.copy(wheelB.position);
+const bar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.04), mats.tire);
+bar.position.set(0, 0.92, 0.4);
+const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), mats.window);
+lamp.position.set(0, 0.7, 0.62);
+bike.add(body, tank, seat, fender, rider, head, helmet, armL, armR, wheelF, wheelB, hubF, hubB, bar, lamp);
 scene.add(bike);
 
 const keys = { gas: false, brake: false, left: false, right: false };
