@@ -20,7 +20,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd7c0a4, 36, 120);
+scene.fog = new THREE.Fog(0xd7c0a4, 62, 180);
 
 const skyCanvas = document.createElement("canvas");
 skyCanvas.width = 16;
@@ -105,7 +105,7 @@ const mats = {
   window: new THREE.MeshLambertMaterial({ color: 0xf0d7a2, emissive: 0x5a3a12 }),
   check: new THREE.MeshLambertMaterial({ color: 0xf0c14a, emissive: 0x6a4a10 }),
 };
-const facades = [0xe2c27a, 0xd7b56a, 0xc9d2b0, 0xe7d3a4, 0xd9c7a0, 0xcbb57a, 0xefe0c0];
+const facades = [0xe0b15a, 0xd9846a, 0x8fb39a, 0xf0e2c4, 0xc9d7e2, 0xc4a46a, 0xe7c7b0, 0xb7c48a];
 
 const colliders = [];
 const ROAD_HALF = 3.15;
@@ -164,29 +164,45 @@ function overlapsRoad(x, z, radius) {
   return false;
 }
 
-function addShophouse(x, z, yaw, color, h) {
+function addShophouse(x, z, yaw, color, h, seed = 0) {
   const group = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.BoxGeometry(5.6, h, 6.4), plaster(color));
+  const width = 5.1 + (seed % 3) * 0.35;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(width, h, 6.4), plaster(color));
   body.position.y = h / 2;
-  const band = new THREE.Mesh(new THREE.BoxGeometry(5.7, 2.4, 0.12), plaster(0x8d6a45));
+  const bandColor = seed % 2 === 0 ? 0x8d6a45 : 0x6e5340;
+  const band = new THREE.Mesh(new THREE.BoxGeometry(width + 0.1, 2.4, 0.12), plaster(bandColor));
   band.position.set(0, 1.2, 3.22);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.16, 6.7), plaster(0x6d6258));
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.3, 0.16, 6.7), plaster(0x6d6258));
   roof.position.y = h + 0.04;
   group.add(body, band, roof);
-  for (let s = 0; s < 6; s++) {
-    const slat = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.07, 0.06), mats.shutter);
-    slat.position.set(0, 0.4 + s * 0.28, 3.28);
+  const shutterMat = seed % 3 === 0 ? mats.shutter : plaster(seed % 3 === 1 ? 0x3e4a3a : 0x5a4030);
+  const slats = 4 + (seed % 3);
+  for (let s = 0; s < slats; s++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(2.6 + (seed % 2) * 0.6, 0.07, 0.06), shutterMat);
+    slat.position.set(0, 0.42 + s * 0.3, 3.28);
     group.add(slat);
   }
-  const awning = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.08, 0.7), mats.awning);
-  awning.position.set(0, 2.3, 3.5);
-  group.add(awning);
-  for (const wx of [-1.3, 1.3]) {
+  if (seed % 2 === 0) {
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.2 + (seed % 3) * 0.3, 0.08, 0.7), mats.awning);
+    awning.position.set(0, 2.3, 3.5);
+    group.add(awning);
+  }
+  const windows = seed % 2 === 0 ? [-1.2, 1.2] : [0];
+  for (const wx of windows) {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.05, 0.08), plaster(0x5c4636));
-    frame.position.set(wx, 3.6, 3.24);
-    const win = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.86, 0.06), mats.window);
-    win.position.set(wx, 3.6, 3.3);
+    frame.position.set(wx, 3.55 + (seed % 3) * 0.08, 3.24);
+    const lit = seed % 4 !== 1;
+    const win = new THREE.Mesh(
+      new THREE.BoxGeometry(0.72, 0.86, 0.06),
+      lit ? mats.window : plaster(0x3a332c),
+    );
+    win.position.set(wx, 3.55 + (seed % 3) * 0.08, 3.3);
     group.add(frame, win);
+  }
+  if (h > 7.2) {
+    const balcony = new THREE.Mesh(new THREE.BoxGeometry(width * 0.7, 0.08, 0.55), plaster(0x7a7066));
+    balcony.position.set(0, 5.1, 3.4);
+    group.add(balcony);
   }
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
@@ -297,7 +313,8 @@ for (let i = 0; i < route.length - 1; i++) {
       const hz = a.z + dirZ * t + leftZ * side * 6.5;
       if (overlapsRoad(hx, hz, 3.3)) continue;
       const faceYaw = Math.atan2(-leftX * side, -leftZ * side);
-      addShophouse(hx, hz, faceYaw, facades[houseIndex % facades.length], 6.6 + (houseIndex % 4) * 0.45);
+      const tint = facades[(houseIndex + i) % facades.length];
+      addShophouse(hx, hz, faceYaw, tint, 6.2 + ((houseIndex * 3 + i) % 6) * 0.38, houseIndex + i);
       houseIndex += 1;
     }
     if (Math.floor(t) % 14 < 7) {
@@ -329,7 +346,7 @@ for (let i = 0; i < route.length - 1; i++) {
 
 for (let i = 1; i < route.length; i++) {
   const p = route[i];
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.05, 7.2), mats.road);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 10.5), mats.road);
   pad.position.set(p.x, 0.03, p.z);
   scene.add(pad);
   const ring = new THREE.Mesh(
@@ -352,6 +369,10 @@ scene.add(overrun);
 addBox(0.28, 3.4, 0.28, mats.finish, end.x - 2.4, 1.7, end.z, false);
 addBox(0.28, 3.4, 0.28, mats.finish, end.x + 2.4, 1.7, end.z, false);
 addBox(5.2, 0.22, 0.22, mats.finish, end.x, 3.3, end.z, false);
+addShophouse(end.x - 6.6, end.z + 10, Math.PI / 2, facades[2], 7.4, 3);
+addShophouse(end.x + 6.6, end.z + 10, -Math.PI / 2, facades[5], 8.1, 8);
+addShophouse(end.x - 6.6, end.z + 17, Math.PI / 2, facades[1], 6.8, 4);
+addShophouse(end.x + 6.6, end.z + 17, -Math.PI / 2, facades[6], 7.6, 9);
 
 const bike = new THREE.Group();
 const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.95), mats.bike);
@@ -361,11 +382,22 @@ tank.scale.set(0.9, 0.7, 1.3);
 tank.position.set(0, 0.68, 0.18);
 const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.4), mats.tire);
 seat.position.set(0, 0.7, -0.28);
-const rider = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.38, 4, 8), mats.rider);
-rider.position.set(0, 1.12, -0.08);
-const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), plaster(0xe8e2d6));
-helmet.scale.set(1, 0.75, 1.05);
-helmet.position.set(0, 1.54, -0.06);
+const jacket = plaster(0x1f6f8a);
+const rider = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.38, 4, 8), jacket);
+rider.position.set(0, 1.1, -0.1);
+rider.rotation.x = 0.28;
+const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), plaster(0xe23b2f));
+helmet.scale.set(1.15, 0.7, 1.15);
+helmet.position.set(0, 1.46, -0.02);
+const armL = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.34, 3, 6), jacket);
+armL.position.set(-0.22, 1.08, 0.18);
+armL.rotation.x = 1.05;
+const armR = armL.clone();
+armR.position.x = 0.22;
+const legL = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.28, 3, 6), plaster(0x243044));
+legL.position.set(-0.12, 0.62, -0.02);
+const legR = legL.clone();
+legR.position.x = 0.12;
 const wheelF = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.045, 8, 16), mats.tire);
 wheelF.rotation.y = Math.PI / 2;
 wheelF.position.set(0, 0.26, 0.58);
@@ -373,7 +405,7 @@ const wheelB = wheelF.clone();
 wheelB.position.z = -0.5;
 const bar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.04), mats.tire);
 bar.position.set(0, 0.92, 0.4);
-bike.add(body, tank, seat, rider, helmet, wheelF, wheelB, bar);
+bike.add(body, tank, seat, rider, helmet, armL, armR, legL, legR, wheelF, wheelB, bar);
 bike.traverse((obj) => {
   if (obj.isMesh) obj.castShadow = true;
 });
