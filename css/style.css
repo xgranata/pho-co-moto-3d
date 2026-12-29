@@ -98,7 +98,7 @@ button {
   position: fixed;
   left: 12px;
   right: 12px;
-  bottom: 16px;
+  bottom: max(16px, env(safe-area-inset-bottom));
   display: grid;
   grid-template-columns: 1fr 1fr 1fr 1fr;
   gap: 8px;
