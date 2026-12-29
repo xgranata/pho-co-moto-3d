@@ -9,6 +9,7 @@ const timeEl = document.getElementById("time");
 const scoreEl = document.getElementById("score");
 const gateEl = document.getElementById("gate");
 const speedEl = document.getElementById("speed");
+const guideEl = document.getElementById("guide");
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -20,7 +21,7 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.Fog(0xd7c0a4, 62, 180);
+scene.fog = new THREE.Fog(0xd7c0a4, 70, 210);
 
 const skyCanvas = document.createElement("canvas");
 skyCanvas.width = 16;
@@ -35,12 +36,12 @@ skyCtx.fillRect(0, 0, 16, 256);
 const skyTex = new THREE.CanvasTexture(skyCanvas);
 skyTex.colorSpace = THREE.SRGBColorSpace;
 const sky = new THREE.Mesh(
-  new THREE.SphereGeometry(170, 20, 12),
+  new THREE.SphereGeometry(260, 20, 12),
   new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }),
 );
 scene.add(sky);
 
-const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 240);
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 280);
 scene.add(new THREE.HemisphereLight(0xffe6cc, 0x5a4638, 0.95));
 const sun = new THREE.DirectionalLight(0xffc48a, 1.25);
 sun.position.set(18, 22, -8);
@@ -108,23 +109,30 @@ const mats = {
 const facades = [0xe0b15a, 0xd9846a, 0x8fb39a, 0xf0e2c4, 0xc9d7e2, 0xc4a46a, 0xe7c7b0, 0xb7c48a];
 
 const colliders = [];
-const ROAD_HALF = 3.15;
-const TIME_LIMIT = 150;
+const ROAD_HALF = 3.55;
+const TIME_LIMIT = 200;
 
 // A longer wander through narrow streets. Each point after the start is a checkpoint.
 const route = [
   { x: 0, z: 6 },
-  { x: 0, z: 118 },
-  { x: 68, z: 118 },
-  { x: 68, z: 42 },
-  { x: 138, z: 42 },
-  { x: 138, z: 148 },
-  { x: 62, z: 148 },
-  { x: 62, z: 226 },
-  { x: 148, z: 226 },
-  { x: 148, z: 292 },
-  { x: 78, z: 292 },
-  { x: 78, z: 348 },
+  { x: 0, z: 110 },
+  { x: 72, z: 110 },
+  { x: 72, z: 36 },
+  { x: 150, z: 36 },
+  { x: 150, z: 140 },
+  { x: 70, z: 140 },
+  { x: 70, z: 230 },
+  { x: 156, z: 230 },
+  { x: 156, z: 310 },
+  { x: 78, z: 310 },
+  { x: 78, z: 400 },
+  { x: 160, z: 400 },
+  { x: 160, z: 490 },
+  { x: 84, z: 490 },
+  { x: 84, z: 580 },
+  { x: 168, z: 580 },
+  { x: 168, z: 670 },
+  { x: 90, z: 670 },
 ];
 
 function addBox(w, h, d, mat, x, y, z, solid = true) {
@@ -162,6 +170,103 @@ function overlapsRoad(x, z, radius) {
     if (distToSegment(x, z, a.x, a.z, b.x, b.z) < ROAD_HALF + radius) return true;
   }
   return false;
+}
+
+function onStreet(x, z, pad = 0.35) {
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i];
+    const b = route[i + 1];
+    if (distToSegment(x, z, a.x, a.z, b.x, b.z) <= ROAD_HALF + pad) return true;
+  }
+  for (const p of route) {
+    if (Math.hypot(x - p.x, z - p.z) <= 6.8) return true;
+  }
+  const end = route[route.length - 1];
+  const prev = route[route.length - 2];
+  const dx = end.x - prev.x;
+  const dz = end.z - prev.z;
+  const len = Math.hypot(dx, dz) || 1;
+  if (distToSegment(x, z, end.x, end.z, end.x + (dx / len) * 26, end.z + (dz / len) * 26) <= ROAD_HALF + pad) {
+    return true;
+  }
+  return false;
+}
+
+function roadAnchor(x, z) {
+  let best = { x, z, d: Infinity };
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i];
+    const b = route[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len2 = dx * dx + dz * dz || 1;
+    let t = ((x - a.x) * dx + (z - a.z) * dz) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const qx = a.x + dx * t;
+    const qz = a.z + dz * t;
+    const d = Math.hypot(x - qx, z - qz);
+    if (d < best.d) best = { x: qx, z: qz, d };
+  }
+  return best;
+}
+
+function cameraSpot(x, z) {
+  return onStreet(x, z, 1.15) && !hitsSolid(x, z, 0.55);
+}
+
+function angleDiff(a, b) {
+  let d = a - b;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return d;
+}
+
+function roadHeading(x, z, nextIndex) {
+  let bestI = 0;
+  let bestD = Infinity;
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i];
+    const b = route[i + 1];
+    const d = distToSegment(x, z, a.x, a.z, b.x, b.z);
+    if (d < bestD) {
+      bestD = d;
+      bestI = i;
+    }
+  }
+  const a = route[bestI];
+  const b = route[bestI + 1];
+  let yaw = Math.atan2(b.x - a.x, b.z - a.z);
+  const goal = checkpoints[Math.min(nextIndex, checkpoints.length - 1)];
+  if (goal) {
+    const fx = Math.sin(yaw);
+    const fz = Math.cos(yaw);
+    if ((goal.x - x) * fx + (goal.z - z) * fz < -1) yaw += Math.PI;
+  }
+  return yaw;
+}
+
+function nearCorner(x, z, radius) {
+  for (let i = 1; i < route.length - 1; i++) {
+    if (Math.hypot(x - route[i].x, z - route[i].z) < radius) return true;
+  }
+  return false;
+}
+
+function addTurnMark(x, z, yaw) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0xf0c14a });
+  const group = new THREE.Group();
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.04, 1.5), mat);
+  shaft.position.z = -0.15;
+  const left = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 1.05), mat);
+  const right = left.clone();
+  left.position.set(-0.32, 0, 0.62);
+  right.position.set(0.32, 0, 0.62);
+  left.rotation.y = 0.72;
+  right.rotation.y = -0.72;
+  group.add(shaft, left, right);
+  group.position.set(x, 0.08, z);
+  group.rotation.y = yaw;
+  scene.add(group);
 }
 
 function addShophouse(x, z, yaw, color, h, seed = 0) {
@@ -214,21 +319,21 @@ function addShophouse(x, z, yaw, color, h, seed = 0) {
   });
   scene.add(group);
   const sideways = Math.abs(Math.sin(yaw)) > 0.5;
-  const extX = sideways ? 3.3 : 2.9;
-  const extZ = sideways ? 2.9 : 3.3;
+  const extX = sideways ? 3.05 : 2.45;
+  const extZ = sideways ? 2.45 : 3.05;
   colliders.push({ minX: x - extX, maxX: x + extX, minZ: z - extZ, maxZ: z + extZ });
 }
 
 function addLantern(x, y, z) {
-  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.55, 5), mats.wire);
-  cord.position.set(x, y + 0.4, z);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.7, 5), mats.wire);
+  cord.position.set(x, y + 0.48, z);
   scene.add(cord);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), mats.lantern);
-  lamp.scale.set(1, 1.3, 1);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.lantern);
+  lamp.scale.set(1, 1.35, 1);
   lamp.position.set(x, y, z);
   scene.add(lamp);
-  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 0.16, 6), mats.awning);
-  tassel.position.set(x, y - 0.22, z);
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.028, 0.18, 6), mats.awning);
+  tassel.position.set(x, y - 0.26, z);
   scene.add(tassel);
 }
 
@@ -325,7 +430,7 @@ function addStall(x, z, yaw) {
     }
   });
   scene.add(group);
-  colliders.push({ minX: x - 0.62, maxX: x + 0.62, minZ: z - 0.52, maxZ: z + 0.52 });
+  colliders.push({ minX: x - 0.46, maxX: x + 0.46, minZ: z - 0.38, maxZ: z + 0.38 });
 }
 
 const movers = [];
@@ -367,9 +472,9 @@ function thud() {
   osc.stop(audioCtx.currentTime + 0.2);
 }
 
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 320), mats.walk);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(480, 780), mats.walk);
 ground.rotation.x = -Math.PI / 2;
-ground.position.set(70, 0, 160);
+ground.position.set(90, 0, 340);
 ground.receiveShadow = true;
 scene.add(ground);
 
@@ -381,14 +486,14 @@ for (let i = 0; i < route.length - 1; i++) {
   const dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   const yaw = Math.atan2(dx, dz);
-  const road = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, len + 1.2), mats.road);
+  const road = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, len + 8), mats.road);
   road.position.set((a.x + b.x) / 2, 0.03, (a.z + b.z) / 2);
   road.rotation.y = yaw;
   road.receiveShadow = true;
   scene.add(road);
 
   for (const side of [-1, 1]) {
-    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, len + 0.4), plaster(0x8a8178));
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, len + 6), plaster(0x8a8178));
     const leftX = -Math.cos(yaw);
     const leftZ = Math.sin(yaw);
     curb.position.set((a.x + b.x) / 2 + leftX * side * (ROAD_HALF + 0.16), 0.06, (a.z + b.z) / 2 + leftZ * side * (ROAD_HALF + 0.16));
@@ -402,29 +507,30 @@ for (let i = 0; i < route.length - 1; i++) {
   const leftX = -dirZ;
   const leftZ = dirX;
   let houseIndex = 0;
-  for (let t = 5; t < len - 4; t += 7) {
+  for (let t = 12; t < len - 12; t += 7) {
     for (const side of [1, -1]) {
-      const hx = a.x + dirX * t + leftX * side * 6.5;
-      const hz = a.z + dirZ * t + leftZ * side * 6.5;
-      if (overlapsRoad(hx, hz, 3.3)) continue;
+      const hx = a.x + dirX * t + leftX * side * 7.7;
+      const hz = a.z + dirZ * t + leftZ * side * 7.7;
+      if (overlapsRoad(hx, hz, 3.2) || nearCorner(hx, hz, 13)) continue;
       const faceYaw = Math.atan2(-leftX * side, -leftZ * side);
       const tint = facades[(houseIndex + i) % facades.length];
       addShophouse(hx, hz, faceYaw, tint, 6.2 + ((houseIndex * 3 + i) % 6) * 0.38, houseIndex + i);
       houseIndex += 1;
     }
     if (Math.floor(t) % 14 < 7) {
-      addLantern(a.x + dirX * t, 4.15, a.z + dirZ * t);
+      const hang = (Math.floor(t / 14) + i) % 2 === 0 ? 1 : -1;
+      addLantern(a.x + dirX * t + leftX * hang * 2.15, 5.35, a.z + dirZ * t + leftZ * hang * 2.15);
       const wire = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2 + 0.4, 0.025, 0.025), mats.wire);
-      wire.position.set(a.x + dirX * t, 4.55, a.z + dirZ * t);
+      wire.position.set(a.x + dirX * t, 5.85, a.z + dirZ * t);
       wire.rotation.y = yaw + Math.PI / 2;
       scene.add(wire);
     }
     if (houseIndex % 5 === 0) {
       const names = ["Hàng Bạc", "Tạ Hiện", "Mã Mây", "Hàng Gai", "Cà phê"];
       addSign(
-        a.x + dirX * t + leftX * 3.3,
+        a.x + dirX * t + leftX * 4.05,
         2.85,
-        a.z + dirZ * t + leftZ * 3.3,
+        a.z + dirZ * t + leftZ * 4.05,
         Math.atan2(-leftX, -leftZ),
         names[houseIndex % names.length],
       );
@@ -432,41 +538,71 @@ for (let i = 0; i < route.length - 1; i++) {
   }
 
     if (i > 0 && i % 2 === 1) {
-    const side = i % 4 === 1 ? 1.35 : -1.35;
+    const side = i % 4 === 1 ? 3.05 : -3.05;
     const ox = a.x + dirX * (len * 0.55) + leftX * side;
     const oz = a.z + dirZ * (len * 0.55) + leftZ * side;
-    addScooter(ox, oz, i % 3 === 0 ? 0x1f4e79 : 0xb4332a, yaw);
+    addScooter(ox, oz, i % 3 === 0 ? 0x1f4e79 : 0xb4332a, yaw, 1.1);
   }
 
-  // Round 1: parked bikes and a stall so the curb is not empty.
+  // Parked bikes and a stall stay on the curb, so the middle of the street stays rideable.
   for (let t = 12; t < len - 10; t += 16) {
     const side = (Math.floor(t) + i) % 2 === 0 ? 1 : -1;
     addScooter(
-      a.x + dirX * t + leftX * side * 2.62,
-      a.z + dirZ * t + leftZ * side * 2.62,
+      a.x + dirX * t + leftX * side * 3.12,
+      a.z + dirZ * t + leftZ * side * 3.12,
       [0x222222, 0x1f4e79, 0x8a3030, 0x24543a][(i + Math.floor(t)) % 4],
-      yaw + side * 0.15,
-      1.5,
+      yaw + side * 0.12,
+      1.12,
     );
   }
   if (len > 40) {
-    addStall(a.x + dirX * 22 + leftX * 2.55, a.z + dirZ * 22 + leftZ * 2.55, yaw);
+    addStall(a.x + dirX * 22 + leftX * 3.18, a.z + dirZ * 22 + leftZ * 3.18, yaw);
   }
 }
 
 for (let i = 1; i < route.length; i++) {
   const p = route[i];
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.05, 10.5), mats.road);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(14.2, 0.05, 14.2), mats.road);
   pad.position.set(p.x, 0.03, p.z);
   scene.add(pad);
+  const prevGate = route[i - 1];
+  const nextGate = route[i + 1];
+  let gateX = p.x;
+  let gateZ = p.z;
+  let gateYaw = Math.atan2(p.x - prevGate.x, p.z - prevGate.z);
+  if (nextGate) {
+    const outX = nextGate.x - p.x;
+    const outZ = nextGate.z - p.z;
+    const outLen = Math.hypot(outX, outZ) || 1;
+    gateX = p.x + (outX / outLen) * 7;
+    gateZ = p.z + (outZ / outLen) * 7;
+    gateYaw = Math.atan2(outX, outZ);
+    const inX = p.x - prevGate.x;
+    const inZ = p.z - prevGate.z;
+    const inLen = Math.hypot(inX, inZ) || 1;
+    addTurnMark(p.x - (inX / inLen) * 9, p.z - (inZ / inLen) * 9, gateYaw);
+  }
   const ring = new THREE.Mesh(
-    new THREE.TorusGeometry(1.7, 0.08, 8, 20),
+    new THREE.TorusGeometry(1.55, 0.16, 10, 28),
     i === route.length - 1 ? mats.finish : mats.check,
   );
-  ring.rotation.x = Math.PI / 2;
-  ring.position.set(p.x, 1.5, p.z);
+  ring.rotation.y = gateYaw;
+  ring.position.set(gateX, 1.7, gateZ);
   scene.add(ring);
-  checkpoints.push({ x: p.x, z: p.z, ring, finish: i === route.length - 1 });
+  const glow = new THREE.Mesh(
+    new THREE.CircleGeometry(1.35, 24),
+    new THREE.MeshBasicMaterial({
+      color: i === route.length - 1 ? 0xc4452d : 0xf0c14a,
+      transparent: true,
+      opacity: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  glow.rotation.y = gateYaw;
+  glow.position.set(gateX, 1.7, gateZ);
+  scene.add(glow);
+  checkpoints.push({ x: gateX, z: gateZ, ring, glow, finish: i === route.length - 1 });
 }
 
 // Round 2: slow scooters riding the lane, so the street is not empty.
@@ -477,19 +613,19 @@ for (let i = 0; i < route.length - 1; i += 2) {
   const dz = b.z - a.z;
   const len = Math.hypot(dx, dz);
   const yaw = Math.atan2(dx, dz);
-  const side = i % 4 === 0 ? 1.35 : -1.35;
+  const side = i % 4 === 0 ? 2.2 : -2.2;
   const leftX = -dz / len;
   const leftZ = dx / len;
   const startX = a.x + (dx / len) * 18 + leftX * side;
   const startZ = a.z + (dz / len) * 18 + leftZ * side;
-  const made = addScooter(startX, startZ, 0xc45a32, yaw, 1.6, true);
+  const made = addScooter(startX, startZ, 0xc45a32, yaw, 1.28, true);
   movers.push({
     group: made.group,
     collider: made.collider,
     x: startX,
     z: startZ,
     yaw,
-    scale: 1.6,
+    scale: 1.28,
     dirX: dx / len,
     dirZ: dz / len,
     min: 10,
@@ -504,17 +640,37 @@ for (let i = 0; i < route.length - 1; i += 2) {
 const end = route[route.length - 1];
 const prev = route[route.length - 2];
 const endYaw = Math.atan2(end.x - prev.x, end.z - prev.z);
-const overrun = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, 16), mats.road);
-overrun.position.set(end.x + Math.sin(endYaw) * 8, 0.03, end.z + Math.cos(endYaw) * 8);
+const endFx = Math.sin(endYaw);
+const endFz = Math.cos(endYaw);
+const endRx = Math.cos(endYaw);
+const endRz = -Math.sin(endYaw);
+const overrun = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, 28), mats.road);
+overrun.position.set(end.x + endFx * 14, 0.03, end.z + endFz * 14);
 overrun.rotation.y = endYaw;
 scene.add(overrun);
-addBox(0.28, 3.4, 0.28, mats.finish, end.x - 2.4, 1.7, end.z, false);
-addBox(0.28, 3.4, 0.28, mats.finish, end.x + 2.4, 1.7, end.z, false);
-addBox(5.2, 0.22, 0.22, mats.finish, end.x, 3.3, end.z, false);
-addShophouse(end.x - 6.6, end.z + 10, Math.PI / 2, facades[2], 7.4, 3);
-addShophouse(end.x + 6.6, end.z + 10, -Math.PI / 2, facades[5], 8.1, 8);
-addShophouse(end.x - 6.6, end.z + 17, Math.PI / 2, facades[1], 6.8, 4);
-addShophouse(end.x + 6.6, end.z + 17, -Math.PI / 2, facades[6], 7.6, 9);
+for (const side of [-1, 1]) {
+  const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, 26), plaster(0x8a8178));
+  curb.position.set(end.x + endFx * 13 + endRx * side * (ROAD_HALF + 0.16), 0.06, end.z + endFz * 13 + endRz * side * (ROAD_HALF + 0.16));
+  curb.rotation.y = endYaw;
+  scene.add(curb);
+}
+addBox(0.28, 3.4, 0.28, mats.finish, end.x + endRx * 2.4, 1.7, end.z + endRz * 2.4, false);
+addBox(0.28, 3.4, 0.28, mats.finish, end.x - endRx * 2.4, 1.7, end.z - endRz * 2.4, false);
+const finishBar = addBox(5.2, 0.22, 0.22, mats.finish, end.x, 3.3, end.z, false);
+finishBar.rotation.y = endYaw + Math.PI / 2;
+for (const dist of [-16, -9, 7, 14, 21]) {
+  for (const side of [-1, 1]) {
+    addShophouse(
+      end.x + endFx * dist + endRx * side * 6.6,
+      end.z + endFz * dist + endRz * side * 6.6,
+      Math.atan2(-endRx * side, -endRz * side),
+      facades[(Math.abs(dist) + side + 8) % facades.length],
+      6.8 + (Math.abs(dist) % 3) * 0.3,
+      Math.abs(dist) + side + 6,
+    );
+  }
+  addLantern(end.x + endFx * dist + endRx * 2.1, 5.35, end.z + endFz * dist + endRz * 2.1);
+}
 
 const bike = new THREE.Group();
 const body = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.22, 0.95), mats.bike);
@@ -579,7 +735,10 @@ function resetRun() {
   state.next = 0;
   bike.position.set(state.x, 0, state.z);
   bike.rotation.set(0, 0, 0);
-  for (const c of checkpoints) c.ring.visible = true;
+  for (const c of checkpoints) {
+    c.ring.visible = true;
+    c.glow.visible = true;
+  }
 }
 
 function hitsSolid(x, z, radius) {
@@ -686,23 +845,28 @@ function tick() {
     else state.speed -= 5 * dt;
     if (keys.brake) state.speed -= 20 * dt;
     state.speed = Math.max(0, Math.min(13.5, state.speed));
-    const steer = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
-    state.yaw -= steer * 1.9 * dt * (0.4 + state.speed / 13.5);
+    const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    state.yaw -= steer * 1.55 * dt * (0.45 + state.speed / 13.5);
 
     const nx = state.x + Math.sin(state.yaw) * state.speed * dt;
     const nz = state.z + Math.cos(state.yaw) * state.speed * dt;
     const radius = 0.42;
-    if (!hitsSolid(nx, nz, radius)) {
+    const free = (x, z) => onStreet(x, z) && !hitsSolid(x, z, radius);
+    let blocked = false;
+    if (free(nx, nz)) {
       state.x = nx;
       state.z = nz;
-    } else if (!hitsSolid(nx, state.z, radius)) {
+    } else if (free(nx, state.z)) {
+      blocked = true;
       state.x = nx;
-      state.speed *= 0.96;
-    } else if (!hitsSolid(state.x, nz, radius)) {
+      state.speed *= 0.94;
+    } else if (free(state.x, nz)) {
+      blocked = true;
       state.z = nz;
-      state.speed *= 0.96;
+      state.speed *= 0.94;
     } else {
-      state.speed *= 0.45;
+      blocked = true;
+      state.speed *= 0.55;
       if (state.invuln <= 0) {
         state.hits += 1;
         state.score = Math.max(0, state.score - 20);
@@ -710,10 +874,31 @@ function tick() {
         thud();
       }
     }
+    if (blocked) {
+      const anchor = roadAnchor(state.x, state.z);
+      const gate = checkpoints[state.next];
+      const pulls = [anchor];
+      if (gate) pulls.push(gate);
+      for (const goal of pulls) {
+        const dx = goal.x - state.x;
+        const dz = goal.z - state.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.2) continue;
+        const pull = Math.min(0.55, dist);
+        const px = state.x + (dx / dist) * pull;
+        const pz = state.z + (dz / dist) * pull;
+        if (free(px, pz)) {
+          state.x = px;
+          state.z = pz;
+          break;
+        }
+      }
+    }
 
     const target = checkpoints[state.next];
     if (target && Math.hypot(state.x - target.x, state.z - target.z) < 3.2) {
       target.ring.visible = false;
+      target.glow.visible = false;
       state.next += 1;
       state.score += 120;
       if (target.finish) {
@@ -733,30 +918,83 @@ function tick() {
     scoreEl.textContent = String(Math.round(state.score));
     gateEl.textContent = `${state.next}/${checkpoints.length}`;
     speedEl.textContent = `${Math.round(state.speed * 6)} km/h`;
+    const aim = checkpoints[state.next];
+    if (aim) {
+      const want = Math.atan2(aim.x - state.x, aim.z - state.z);
+      let turn = want - state.yaw;
+      while (turn > Math.PI) turn -= Math.PI * 2;
+      while (turn < -Math.PI) turn += Math.PI * 2;
+      guideEl.style.transform = `rotate(${(-turn * 180) / Math.PI}deg)`;
+    }
     setEngine(state.speed, true);
   } else {
     setEngine(0, false);
     for (const c of checkpoints) c.ring.rotation.z += dt * 0.8;
   }
 
-  let back = 4.6;
-  let desired = new THREE.Vector3(
-    state.x - Math.sin(state.yaw) * back,
-    2.6,
-    state.z - Math.cos(state.yaw) * back,
-  );
-  while (back > 1.6 && hitsSolid(desired.x, desired.z, 0.35)) {
-    back -= 0.4;
-    desired.set(
-      state.x - Math.sin(state.yaw) * back,
-      2.6,
-      state.z - Math.cos(state.yaw) * back,
-    );
+  const roadYaw = roadHeading(state.x, state.z, state.next);
+  const offRoad = Math.abs(angleDiff(roadYaw, state.yaw)) > 0.95;
+  const camYaw = offRoad && state.mode === "play" ? roadYaw : state.yaw;
+  const fx = Math.sin(camYaw);
+  const fz = Math.cos(camYaw);
+  const rx = Math.cos(camYaw);
+  const rz = -Math.sin(camYaw);
+  const anchor = roadAnchor(state.x, state.z);
+  const camX = state.x * 0.35 + anchor.x * 0.65;
+  const camZ = state.z * 0.35 + anchor.z * 0.65;
+  let placed = false;
+  for (let back = 5.4; back >= 1.2 && !placed; back -= 0.25) {
+    for (const side of [0, 0.6, -0.6, 1.1, -1.1]) {
+      const cx = camX - fx * back + rx * side;
+      const cz = camZ - fz * back + rz * side;
+      if (cameraSpot(cx, cz)) {
+        camPos.set(cx, 2.9, cz);
+        placed = true;
+        break;
+      }
+    }
   }
-  camPos.lerp(desired, 1 - Math.pow(0.001, dt));
+  if (!placed) {
+    const cx = state.x - fx * 0.6;
+    const cz = state.z - fz * 0.6;
+    if (cameraSpot(cx, cz)) camPos.set(cx, 3.4, cz);
+    else camPos.set(anchor.x, 6.4, anchor.z);
+  }
   camera.position.copy(camPos);
-  camLook.set(state.x + Math.sin(state.yaw) * 6, 1.15, state.z + Math.cos(state.yaw) * 6);
+  let nearTurn = false;
+  if (state.mode === "play") {
+    const corner = route[state.next + 1];
+    if (corner && Math.hypot(corner.x - state.x, corner.z - state.z) < 16) nearTurn = true;
+    if (state.next > 0) {
+      const prevCorner = route[state.next];
+      if (Math.hypot(prevCorner.x - state.x, prevCorner.z - state.z) < 14) nearTurn = true;
+    }
+  }
+  if (nearTurn || offRoad) camera.position.y = Math.max(camera.position.y, 4.6);
+  let lookX = state.x + fx * 8;
+  let lookZ = state.z + fz * 8;
+  const gate = checkpoints[state.next];
+  if (state.mode === "play" && gate) {
+    const dist = Math.hypot(gate.x - state.x, gate.z - state.z);
+    if (dist < 24 || offRoad) {
+      lookX = lookX * 0.42 + gate.x * 0.58;
+      lookZ = lookZ * 0.42 + gate.z * 0.58;
+    }
+  }
+  const bikeFx = Math.sin(state.yaw);
+  const bikeFz = Math.cos(state.yaw);
+  if (state.mode === "end") camLook.set(state.x + bikeFx * 6, 1.45, state.z + bikeFz * 6);
+  else camLook.set(lookX, nearTurn || offRoad ? 1.05 : 1.35, lookZ);
   camera.lookAt(camLook);
+
+  const nextRing = checkpoints[state.next];
+  if (nextRing && state.mode === "play") {
+    const pulse = 1 + Math.sin(state.time * 5) * 0.06;
+    nextRing.ring.scale.setScalar(pulse);
+    nextRing.glow.scale.setScalar(pulse);
+    nextRing.ring.position.y = 1.7 + Math.sin(state.time * 3.2) * 0.08;
+    nextRing.glow.position.y = nextRing.ring.position.y;
+  }
 
   renderer.render(scene, camera);
   requestAnimationFrame(tick);
