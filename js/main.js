@@ -251,7 +251,16 @@ function addSign(x, y, z, yaw, text) {
   scene.add(sign);
 }
 
-function addScooter(x, z, color, yaw = 0) {
+function scooterBounds(x, z, yaw, scale) {
+  const alongX = Math.abs(Math.sin(yaw)) > 0.5;
+  const halfLen = 0.72 * scale;
+  const halfWid = 0.36 * scale;
+  return alongX
+    ? { minX: x - halfLen, maxX: x + halfLen, minZ: z - halfWid, maxZ: z + halfWid }
+    : { minX: x - halfWid, maxX: x + halfWid, minZ: z - halfLen, maxZ: z + halfLen };
+}
+
+function addScooter(x, z, color, yaw = 0, scale = 1, rider = false) {
   const group = new THREE.Group();
   const paint = plaster(color);
   const deck = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 0.7), paint);
@@ -266,10 +275,96 @@ function addScooter(x, z, color, yaw = 0) {
   const wheelB = wheelF.clone();
   wheelB.position.z = -0.38;
   group.add(deck, shield, seat, wheelF, wheelB);
+  if (rider) {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.28, 3, 6), plaster(0x2a4a62));
+    body.position.set(0, 1.02, -0.08);
+    const hat = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), plaster(0xe8d7a8));
+    hat.scale.set(1.15, 0.55, 1.15);
+    hat.position.set(0, 1.32, -0.04);
+    group.add(body, hat);
+  }
+  group.scale.setScalar(scale);
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
+  group.traverse((obj) => {
+    if (obj.isMesh) obj.castShadow = true;
+  });
   scene.add(group);
-  colliders.push({ minX: x - 0.42, maxX: x + 0.42, minZ: z - 0.62, maxZ: z + 0.62 });
+  const collider = scooterBounds(x, z, yaw, scale);
+  colliders.push(collider);
+  return { group, collider };
+}
+
+function addStall(x, z, yaw) {
+  const group = new THREE.Group();
+  const table = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.72, 0.78), plaster(0x8a5a32));
+  table.position.y = 0.36;
+  const cloth = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.92), plaster(0xc4452d));
+  cloth.position.y = 0.76;
+  const goods = [0xe2b23a, 0x3f8f4a, 0xd2652c];
+  goods.forEach((hex, i) => {
+    const item = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), plaster(hex));
+    item.position.set(-0.32 + i * 0.32, 0.9, 0.08);
+    group.add(item);
+  });
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), plaster(0x5a4030));
+  pole.position.set(0.55, 1.45, -0.1);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.06, 1.05), plaster(0xe7c36a));
+  canopy.position.set(0, 2.15, 0);
+  const vendor = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.42, 3, 6), plaster(0x3d5c48));
+  vendor.position.set(-0.15, 0.7, -0.62);
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.16, 8), plaster(0xd9c48a));
+  hat.position.set(-0.15, 1.12, -0.62);
+  group.add(table, cloth, pole, canopy, vendor, hat);
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  group.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
+  scene.add(group);
+  colliders.push({ minX: x - 0.62, maxX: x + 0.62, minZ: z - 0.52, maxZ: z + 0.52 });
+}
+
+const movers = [];
+let audioCtx = null;
+let engineOsc = null;
+let engineGain = null;
+
+function ensureAudio() {
+  if (audioCtx) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return;
+  audioCtx = new Ctx();
+  engineOsc = audioCtx.createOscillator();
+  engineGain = audioCtx.createGain();
+  engineOsc.type = "sawtooth";
+  engineOsc.frequency.value = 70;
+  engineGain.gain.value = 0;
+  engineOsc.connect(engineGain);
+  engineGain.connect(audioCtx.destination);
+  engineOsc.start();
+}
+
+function setEngine(speed, playing) {
+  if (!audioCtx) return;
+  engineOsc.frequency.setTargetAtTime(68 + speed * 7, audioCtx.currentTime, 0.08);
+  engineGain.gain.setTargetAtTime(playing ? 0.025 : 0, audioCtx.currentTime, 0.08);
+}
+
+function thud() {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.frequency.value = 90;
+  gain.gain.value = 0.05;
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.18);
+  osc.stop(audioCtx.currentTime + 0.2);
 }
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 320), mats.walk);
@@ -336,11 +431,26 @@ for (let i = 0; i < route.length - 1; i++) {
     }
   }
 
-  if (i > 0 && i % 2 === 1) {
+    if (i > 0 && i % 2 === 1) {
     const side = i % 4 === 1 ? 1.35 : -1.35;
     const ox = a.x + dirX * (len * 0.55) + leftX * side;
     const oz = a.z + dirZ * (len * 0.55) + leftZ * side;
     addScooter(ox, oz, i % 3 === 0 ? 0x1f4e79 : 0xb4332a, yaw);
+  }
+
+  // Round 1: parked bikes and a stall so the curb is not empty.
+  for (let t = 12; t < len - 10; t += 16) {
+    const side = (Math.floor(t) + i) % 2 === 0 ? 1 : -1;
+    addScooter(
+      a.x + dirX * t + leftX * side * 2.62,
+      a.z + dirZ * t + leftZ * side * 2.62,
+      [0x222222, 0x1f4e79, 0x8a3030, 0x24543a][(i + Math.floor(t)) % 4],
+      yaw + side * 0.15,
+      1.5,
+    );
+  }
+  if (len > 40) {
+    addStall(a.x + dirX * 22 + leftX * 2.55, a.z + dirZ * 22 + leftZ * 2.55, yaw);
   }
 }
 
@@ -357,6 +467,38 @@ for (let i = 1; i < route.length; i++) {
   ring.position.set(p.x, 1.5, p.z);
   scene.add(ring);
   checkpoints.push({ x: p.x, z: p.z, ring, finish: i === route.length - 1 });
+}
+
+// Round 2: slow scooters riding the lane, so the street is not empty.
+for (let i = 0; i < route.length - 1; i += 2) {
+  const a = route[i];
+  const b = route[i + 1];
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const len = Math.hypot(dx, dz);
+  const yaw = Math.atan2(dx, dz);
+  const side = i % 4 === 0 ? 1.35 : -1.35;
+  const leftX = -dz / len;
+  const leftZ = dx / len;
+  const startX = a.x + (dx / len) * 18 + leftX * side;
+  const startZ = a.z + (dz / len) * 18 + leftZ * side;
+  const made = addScooter(startX, startZ, 0xc45a32, yaw, 1.6, true);
+  movers.push({
+    group: made.group,
+    collider: made.collider,
+    x: startX,
+    z: startZ,
+    yaw,
+    scale: 1.6,
+    dirX: dx / len,
+    dirZ: dz / len,
+    min: 10,
+    max: len - 8,
+    traveled: 18,
+    speed: 3.2 + (i % 3) * 0.4,
+    originX: a.x + leftX * side,
+    originZ: a.z + leftZ * side,
+  });
 }
 
 const end = route[route.length - 1];
@@ -464,6 +606,8 @@ function showEnd(won) {
 }
 
 function begin() {
+  ensureAudio();
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
   resetRun();
   state.mode = "play";
   startPanel.classList.add("hidden");
@@ -518,6 +662,18 @@ const camLook = new THREE.Vector3();
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   shopGlow.position.set(state.x, 2.4, state.z + 4);
+  for (const m of movers) {
+    m.traveled += m.speed * dt;
+    if (m.traveled > m.max) m.traveled = m.min;
+    m.x = m.originX + m.dirX * m.traveled;
+    m.z = m.originZ + m.dirZ * m.traveled;
+    m.group.position.set(m.x, 0, m.z);
+    const box = scooterBounds(m.x, m.z, m.yaw, m.scale);
+    m.collider.minX = box.minX;
+    m.collider.maxX = box.maxX;
+    m.collider.minZ = box.minZ;
+    m.collider.maxZ = box.maxZ;
+  }
   sky.position.set(state.x, 0, state.z);
   sun.position.set(state.x + 18, 22, state.z - 8);
   sun.target.position.set(state.x, 0, state.z);
@@ -551,6 +707,7 @@ function tick() {
         state.hits += 1;
         state.score = Math.max(0, state.score - 20);
         state.invuln = 0.55;
+        thud();
       }
     }
 
@@ -576,7 +733,9 @@ function tick() {
     scoreEl.textContent = String(Math.round(state.score));
     gateEl.textContent = `${state.next}/${checkpoints.length}`;
     speedEl.textContent = `${Math.round(state.speed * 6)} km/h`;
+    setEngine(state.speed, true);
   } else {
+    setEngine(0, false);
     for (const c of checkpoints) c.ring.rotation.z += dt * 0.8;
   }
 
