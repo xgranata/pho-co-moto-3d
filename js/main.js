@@ -14,16 +14,46 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xc9b39a);
-scene.fog = new THREE.Fog(0xc4b19a, 28, 96);
+scene.fog = new THREE.Fog(0xd7c0a4, 36, 120);
+
+const skyCanvas = document.createElement("canvas");
+skyCanvas.width = 16;
+skyCanvas.height = 256;
+const skyCtx = skyCanvas.getContext("2d");
+const skyGrad = skyCtx.createLinearGradient(0, 0, 0, 256);
+skyGrad.addColorStop(0, "#7ea0b8");
+skyGrad.addColorStop(0.45, "#d7c2a4");
+skyGrad.addColorStop(1, "#e7c9a4");
+skyCtx.fillStyle = skyGrad;
+skyCtx.fillRect(0, 0, 16, 256);
+const skyTex = new THREE.CanvasTexture(skyCanvas);
+skyTex.colorSpace = THREE.SRGBColorSpace;
+const sky = new THREE.Mesh(
+  new THREE.SphereGeometry(170, 20, 12),
+  new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false }),
+);
+scene.add(sky);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 240);
 scene.add(new THREE.HemisphereLight(0xffe6cc, 0x5a4638, 0.95));
-const sun = new THREE.DirectionalLight(0xffc48a, 1.15);
-sun.position.set(10, 14, -2);
+const sun = new THREE.DirectionalLight(0xffc48a, 1.25);
+sun.position.set(18, 22, -8);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.near = 2;
+sun.shadow.camera.far = 70;
+sun.shadow.camera.left = -24;
+sun.shadow.camera.right = 24;
+sun.shadow.camera.top = 24;
+sun.shadow.camera.bottom = -24;
 scene.add(sun);
+scene.add(sun.target);
 const shopGlow = new THREE.PointLight(0xffb15a, 1.2, 16);
 scene.add(shopGlow);
 
@@ -56,7 +86,14 @@ const brickTex = canvasTexture((g) => {
 const plaster = (hex) => new THREE.MeshLambertMaterial({ color: hex });
 const mats = {
   road: new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.38, metalness: 0.08 }),
-  walk: plaster(0x5e5852),
+  walk: new THREE.MeshLambertMaterial({ map: canvasTexture((g) => {
+    g.fillStyle = "#6d655c";
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 80; i++) {
+      g.fillStyle = `rgba(40,32,26,${0.04 + (i % 5) * 0.02})`;
+      g.fillRect((i * 37) % 256, (i * 53) % 256, 18, 10);
+    }
+  }, 18, 22) }),
   bike: plaster(0xb4332a),
   rider: plaster(0x2c3340),
   tire: plaster(0x1c1c1c),
@@ -93,6 +130,8 @@ const route = [
 function addBox(w, h, d, mat, x, y, z, solid = true) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
   mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   scene.add(mesh);
   if (solid) {
     colliders.push({
@@ -151,6 +190,12 @@ function addShophouse(x, z, yaw, color, h) {
   }
   group.position.set(x, 0, z);
   group.rotation.y = yaw;
+  group.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+    }
+  });
   scene.add(group);
   const sideways = Math.abs(Math.sin(yaw)) > 0.5;
   const extX = sideways ? 3.3 : 2.9;
@@ -159,13 +204,35 @@ function addShophouse(x, z, yaw, color, h) {
 }
 
 function addLantern(x, y, z) {
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), mats.lantern);
-  lamp.scale.set(1, 1.35, 1);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.55, 5), mats.wire);
+  cord.position.set(x, y + 0.4, z);
+  scene.add(cord);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), mats.lantern);
+  lamp.scale.set(1, 1.3, 1);
   lamp.position.set(x, y, z);
   scene.add(lamp);
-  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.2, 6), mats.awning);
-  tassel.position.set(x, y - 0.26, z);
+  const tassel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.025, 0.16, 6), mats.awning);
+  tassel.position.set(x, y - 0.22, z);
   scene.add(tassel);
+}
+
+function addSign(x, y, z, yaw, text) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 64;
+  const g = c.getContext("2d");
+  g.fillStyle = "#1d4e78";
+  g.fillRect(0, 0, 256, 64);
+  g.fillStyle = "#f4efe6";
+  g.font = "bold 28px sans-serif";
+  g.textAlign = "center";
+  g.fillText(text, 128, 42);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.42), new THREE.MeshLambertMaterial({ map: tex }));
+  sign.position.set(x, y, z);
+  sign.rotation.y = yaw;
+  scene.add(sign);
 }
 
 function addScooter(x, z, color, yaw = 0) {
@@ -191,7 +258,8 @@ function addScooter(x, z, color, yaw = 0) {
 
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(260, 320), mats.walk);
 ground.rotation.x = -Math.PI / 2;
-ground.position.set(70, 0, 110);
+ground.position.set(70, 0, 160);
+ground.receiveShadow = true;
 scene.add(ground);
 
 const checkpoints = [];
@@ -205,7 +273,18 @@ for (let i = 0; i < route.length - 1; i++) {
   const road = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2, 0.05, len + 1.2), mats.road);
   road.position.set((a.x + b.x) / 2, 0.03, (a.z + b.z) / 2);
   road.rotation.y = yaw;
+  road.receiveShadow = true;
   scene.add(road);
+
+  for (const side of [-1, 1]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.12, len + 0.4), plaster(0x8a8178));
+    const leftX = -Math.cos(yaw);
+    const leftZ = Math.sin(yaw);
+    curb.position.set((a.x + b.x) / 2 + leftX * side * (ROAD_HALF + 0.16), 0.06, (a.z + b.z) / 2 + leftZ * side * (ROAD_HALF + 0.16));
+    curb.rotation.y = yaw;
+    curb.receiveShadow = true;
+    scene.add(curb);
+  }
 
   const dirX = dx / len;
   const dirZ = dz / len;
@@ -222,7 +301,21 @@ for (let i = 0; i < route.length - 1; i++) {
       houseIndex += 1;
     }
     if (Math.floor(t) % 14 < 7) {
-      addLantern(a.x + dirX * t + leftX * 1.3, 3.5, a.z + dirZ * t + leftZ * 1.3);
+      addLantern(a.x + dirX * t, 4.15, a.z + dirZ * t);
+      const wire = new THREE.Mesh(new THREE.BoxGeometry(ROAD_HALF * 2 + 0.4, 0.025, 0.025), mats.wire);
+      wire.position.set(a.x + dirX * t, 4.55, a.z + dirZ * t);
+      wire.rotation.y = yaw + Math.PI / 2;
+      scene.add(wire);
+    }
+    if (houseIndex % 5 === 0) {
+      const names = ["Hàng Bạc", "Tạ Hiện", "Mã Mây", "Hàng Gai", "Cà phê"];
+      addSign(
+        a.x + dirX * t + leftX * 3.3,
+        2.85,
+        a.z + dirZ * t + leftZ * 3.3,
+        Math.atan2(-leftX, -leftZ),
+        names[houseIndex % names.length],
+      );
     }
   }
 
@@ -281,6 +374,9 @@ wheelB.position.z = -0.5;
 const bar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.04), mats.tire);
 bar.position.set(0, 0.92, 0.4);
 bike.add(body, tank, seat, rider, helmet, wheelF, wheelB, bar);
+bike.traverse((obj) => {
+  if (obj.isMesh) obj.castShadow = true;
+});
 scene.add(bike);
 
 const keys = { gas: false, brake: false, left: false, right: false };
@@ -390,6 +486,10 @@ const camLook = new THREE.Vector3();
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
   shopGlow.position.set(state.x, 2.4, state.z + 4);
+  sky.position.set(state.x, 0, state.z);
+  sun.position.set(state.x + 18, 22, state.z - 8);
+  sun.target.position.set(state.x, 0, state.z);
+  sun.target.updateMatrixWorld();
 
   if (state.mode === "play") {
     state.time += dt;
