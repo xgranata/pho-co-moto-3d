@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Phố Cổ Moto</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="chip"><span>Thời gian</span><strong id="time">0.0</strong></div>
+      <div class="chip"><span>Điểm</span><strong id="score">0</strong></div>
+      <div class="chip"><span>Cổng</span><strong id="gate">0/1</strong></div>
+    </div>
+    <div id="speed">0 km/h</div>
+  </div>
+
+  <div id="start" class="panel">
+    <p class="eyebrow">Phố cổ Hà Nội</p>
+    <h1>Phố Cổ Moto</h1>
+    <p class="lead">Lái xe máy qua phố hẹp, né chướng ngại, về đích.</p>
+    <button id="btn-start" type="button">Bắt đầu</button>
+    <p class="hint">Máy tính: WASD hoặc phím mũi tên. Điện thoại: nút trên màn hình.</p>
+  </div>
+
+  <div id="end" class="panel hidden">
+    <p class="eyebrow" id="end-kicker">Về đích</p>
+    <h2 id="end-title">Xong!</h2>
+    <p id="end-detail"></p>
+    <button id="btn-again" type="button">Chơi lại</button>
+  </div>
+
+  <div id="touch" class="hidden" aria-hidden="true">
+    <button type="button" data-key="left" aria-label="Trái">◀</button>
+    <button type="button" data-key="right" aria-label="Phải">▶</button>
+    <button type="button" data-key="brake" aria-label="Phanh">Phanh</button>
+    <button type="button" data-key="gas" aria-label="Ga">Ga</button>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
