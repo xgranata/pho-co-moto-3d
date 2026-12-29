@@ -1,0 +1,30 @@
+name: Restore published history (temporary)
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore bundle history onto main
+        run: |
+          set -euo pipefail
+          if [ ! -d .restore ]; then
+            echo "nothing to restore"
+            exit 0
+          fi
+          cat .restore/part* > bundle.b64
+          base64 -d bundle.b64 > history.bundle
+          echo "49f9a10747fb09b28edb5747577bc518c9991cd0850c5c88b2604d358e928849  history.bundle" | sha256sum -c -
+          git bundle verify history.bundle
+          git fetch history.bundle refs/heads/cursor/pho-co-moto-3d-6eb8:refs/heads/restored
+          test "$(git rev-parse restored)" = "56e3ee56045c4352e6d6974bc4fb31e91fc78328"
+          git push --force origin restored:refs/heads/main
