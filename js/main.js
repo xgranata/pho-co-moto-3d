@@ -13,29 +13,65 @@ const speedEl = document.getElementById("speed");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9a9a9a);
-scene.fog = new THREE.Fog(0x9a9a9a, 28, 90);
+scene.background = new THREE.Color(0x8ea0ad);
+scene.fog = new THREE.Fog(0x8a9094, 16, 62);
 
 const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 200);
-const hemi = new THREE.HemisphereLight(0xffffff, 0x666666, 1.1);
-scene.add(hemi);
-const sun = new THREE.DirectionalLight(0xffffff, 0.7);
-sun.position.set(8, 18, 6);
+scene.add(new THREE.HemisphereLight(0xd5e2ea, 0x6a5848, 1.05));
+const sun = new THREE.DirectionalLight(0xffe2c4, 0.85);
+sun.position.set(6, 16, 4);
 scene.add(sun);
+const shopGlow = new THREE.PointLight(0xffb15a, 1.4, 18);
+shopGlow.position.set(0, 2.4, 12);
+scene.add(shopGlow);
 
-const grey = (shade) => new THREE.MeshLambertMaterial({ color: shade });
+function canvasTexture(draw, repeatX, repeatY) {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  draw(c.getContext("2d"));
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+const brickTex = canvasTexture((g) => {
+  g.fillStyle = "#3f3a36";
+  g.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 12) {
+    const shift = (y / 12) % 2 === 0 ? 0 : 10;
+    for (let x = -10; x < 256; x += 20) {
+      const shade = 62 + ((x * 13 + y * 7) % 22);
+      g.fillStyle = `rgb(${shade + 10},${shade + 4},${shade})`;
+      g.fillRect(x + shift + 1, y + 1, 18, 10);
+    }
+  }
+}, 3, 48);
+
+const plaster = (hex) => new THREE.MeshLambertMaterial({ color: hex });
 const mats = {
-  road: grey(0x6e6e6e),
-  walk: grey(0x8a8a8a),
-  wall: grey(0xb0b0b0),
-  wall2: grey(0x9c9c9c),
-  bike: grey(0x4a4a4a),
-  rider: grey(0x3a3a3a),
-  block: grey(0x5c5c5c),
-  finish: new THREE.MeshLambertMaterial({ color: 0xc4452d }),
+  road: new THREE.MeshStandardMaterial({ map: brickTex, roughness: 0.38, metalness: 0.08 }),
+  walk: plaster(0x5e5852),
+  bike: plaster(0xb4332a),
+  rider: plaster(0x2c3340),
+  hat: plaster(0xd7c39a),
+  tire: plaster(0x1c1c1c),
+  finish: plaster(0xc4452d),
+  lantern: new THREE.MeshLambertMaterial({ color: 0xd23a2f, emissive: 0x6a140e }),
+  wire: plaster(0x1a1a1a),
+  shutter: plaster(0x6e2a24),
+  awning: plaster(0xc4a15a),
+  window: new THREE.MeshLambertMaterial({ color: 0xf0d7a2, emissive: 0x5a3a12 }),
 };
+
+const facades = [0xe2c27a, 0xd7b56a, 0xc9d2b0, 0xe7d3a4, 0xd9c7a0, 0xcbb57a, 0xefe0c0];
 
 const colliders = [];
 
@@ -54,35 +90,102 @@ function addBox(w, h, d, mat, x, y, z, solid = true) {
   return mesh;
 }
 
-// A short grey street that turns twice, then a red finish gate.
+function addShophouse(x, z, w, d, h, color, face) {
+  addBox(w, h, d, plaster(color), x, h / 2, z);
+  const inward = face === "left" ? 1 : face === "right" ? -1 : 0;
+  const along = face === "north" ? -1 : face === "south" ? 1 : 0;
+  const shopX = x + inward * (w / 2 + 0.04);
+  const shopZ = z + along * (d / 2 + 0.04);
+  if (inward !== 0) {
+    addBox(0.08, 2.1, d * 0.62, mats.shutter, shopX, 1.15, z, false);
+    addBox(0.7, 0.08, d * 0.7, mats.awning, x + inward * (w / 2 + 0.35), 2.35, z, false);
+    addBox(0.06, 0.42, 1.6, plaster(0x1f4e79), shopX, 2.7, z, false);
+    addBox(0.08, 0.9, 0.7, mats.window, shopX, 3.5, z - 1.1, false);
+    addBox(0.08, 0.9, 0.7, mats.window, shopX, 3.5, z + 1.1, false);
+    if (h > 7) {
+      addBox(0.08, 0.8, 0.7, mats.window, shopX, 5.3, z - 1.1, false);
+      addBox(0.08, 0.8, 0.7, mats.window, shopX, 5.3, z + 1.1, false);
+    }
+  } else {
+    addBox(w * 0.62, 2.1, 0.08, mats.shutter, x, 1.15, shopZ, false);
+    addBox(w * 0.7, 0.08, 0.7, mats.awning, x, 2.35, z + along * (d / 2 + 0.35), false);
+    addBox(0.7, 0.9, 0.08, mats.window, x - 1.1, 3.5, shopZ, false);
+    addBox(0.7, 0.9, 0.08, mats.window, x + 1.1, 3.5, shopZ, false);
+  }
+}
+
+function addLantern(x, y, z) {
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), mats.lantern);
+  lamp.scale.set(1, 1.25, 1);
+  lamp.position.set(x, y, z);
+  scene.add(lamp);
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.08, 8), mats.awning);
+  cap.position.set(x, y + 0.32, z);
+  scene.add(cap);
+}
+
+function addWire(x1, z1, x2, z2, y) {
+  const dx = x2 - x1;
+  const dz = z2 - z1;
+  const len = Math.hypot(dx, dz);
+  const wire = new THREE.Mesh(new THREE.BoxGeometry(len, 0.03, 0.03), mats.wire);
+  wire.position.set((x1 + x2) / 2, y, (z1 + z2) / 2);
+  wire.rotation.y = -Math.atan2(dz, dx);
+  scene.add(wire);
+}
+
+function addScooter(x, z, color, yaw = 0) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 1.15), plaster(color));
+  body.position.y = 0.48;
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.42), mats.tire);
+  seat.position.set(0, 0.7, -0.12);
+  const wheelF = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10), mats.tire);
+  wheelF.rotation.z = Math.PI / 2;
+  wheelF.position.set(0, 0.22, 0.42);
+  const wheelB = wheelF.clone();
+  wheelB.position.z = -0.4;
+  group.add(body, seat, wheelF, wheelB);
+  group.position.set(x, 0, z);
+  group.rotation.y = yaw;
+  scene.add(group);
+  colliders.push({ minX: x - 0.45, maxX: x + 0.45, minZ: z - 0.7, maxZ: z + 0.7 });
+  return group;
+}
+
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(80, 220), mats.walk);
 ground.rotation.x = -Math.PI / 2;
 ground.position.set(4, 0, 70);
 scene.add(ground);
 
-const road = new THREE.Mesh(new THREE.PlaneGeometry(8, 200), mats.road);
+const road = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 200), mats.road);
 road.rotation.x = -Math.PI / 2;
 road.position.set(0, 0.01, 70);
 scene.add(road);
 
 for (let z = 4; z < 150; z += 8) {
-  const hL = 6 + ((z * 3) % 5);
-  const hR = 7 + ((z * 5) % 4);
-  addBox(6, hL, 7.2, z % 16 < 8 ? mats.wall : mats.wall2, -7.2, hL / 2, z);
-  // Leave a gap on the right so the street can turn.
-  if (z < 124) addBox(6, hR, 7.2, z % 16 < 8 ? mats.wall2 : mats.wall, 7.2, hR / 2, z);
+  const hL = 6.4 + ((z * 3) % 5);
+  const hR = 7.2 + ((z * 5) % 4);
+  addShophouse(-6.3, z, 6, 7.2, hL, facades[(z / 8) % facades.length | 0], "left");
+  if (z < 124) addShophouse(6.3, z, 6, 7.2, hR, facades[(z / 8 + 3) % facades.length | 0], "right");
+  if (z % 16 === 4) {
+    addLantern(-1.6, 3.6, z);
+    addLantern(1.6, 3.5, z + 1.2);
+    addWire(-3.2, z, 3.2, z + 0.4, 5.4);
+    addWire(-3.2, z + 0.3, 3.2, z - 0.2, 5.7);
+  }
 }
 
-// Second stretch, shifted right, so the ride is not one straight line.
 const road2 = new THREE.Mesh(new THREE.PlaneGeometry(32, 14), mats.road);
 road2.rotation.x = -Math.PI / 2;
 road2.position.set(12, 0.015, 146);
 scene.add(road2);
 
-addBox(7.2, 8, 6, mats.wall, 10, 4, 157);
-addBox(7.2, 8, 6, mats.wall, 30, 4, 157);
-// Close the far side of the corner so the lane does not open into the void.
-addBox(6, 7, 8, mats.wall, 30, 3.5, 148);
+addShophouse(10, 157, 7.2, 6, 8, facades[1], "north");
+addShophouse(30, 157, 7.2, 6, 8.5, facades[4], "north");
+addBox(6, 7, 8, plaster(facades[2]), 30, 3.5, 148);
+addLantern(16, 3.7, 146);
+addLantern(20, 3.6, 148);
 
 const road3 = new THREE.Mesh(new THREE.PlaneGeometry(8, 46), mats.road);
 road3.rotation.x = -Math.PI / 2;
@@ -90,40 +193,63 @@ road3.position.set(20, 0.01, 168);
 scene.add(road3);
 
 for (let z = 164; z < 196; z += 8) {
-  addBox(6, 7, 7.2, mats.wall, 12.8, 3.5, z);
-  addBox(6, 8, 7.2, mats.wall2, 27.2, 4, z);
+  addShophouse(12.8, z, 6, 7.2, 7.4, facades[(z / 8) % facades.length | 0], "left");
+  addShophouse(27.2, z, 6, 7.2, 8.1, facades[(z / 8 + 2) % facades.length | 0], "right");
+  addLantern(18.6, 3.6, z);
+  addWire(15.9, z, 24.1, z + 0.3, 5.5);
 }
 
-// Grey obstacles on the lane.
 const obstacles = [
-  addBox(1.4, 1.1, 1.6, mats.block, -1.6, 0.55, 28),
-  addBox(1.2, 1.4, 1.2, mats.block, 1.8, 0.7, 52),
-  addBox(1.6, 1.0, 1.8, mats.block, -2.3, 0.5, 78),
-  addBox(1.3, 1.2, 1.4, mats.block, 1.5, 0.6, 108),
-  addBox(1.5, 1.1, 1.5, mats.block, 12.2, 0.55, 151.2),
-  addBox(1.4, 1.3, 1.3, mats.block, 21.4, 0.65, 176),
+  addScooter(-1.6, 28, 0x1f4e79, 0.2),
+  addScooter(1.8, 52, 0xb4332a, -0.15),
+  addScooter(-2.3, 78, 0x2f2f2f, 0.1),
+  addScooter(1.5, 108, 0xc47a2c, -0.2),
+  addScooter(12.2, 151.2, 0x1f4e79, 1.4),
+  addScooter(21.4, 176, 0xb4332a, 0.1),
 ];
 
+// Parked bikes along the curb, outside the racing line.
+addScooter(-2.55, 18, 0x333333, 0.1);
+addScooter(2.55, 40, 0x8a3030, -0.05);
+addScooter(-2.5, 64, 0x24543a, 0.08);
+addScooter(2.55, 96, 0x222222, 0);
+addScooter(-2.5, 120, 0x1f4e79, 0.12);
+
+function addStool(x, z) {
+  const stool = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.32, 8), plaster(0xc4332a));
+  stool.position.set(x, 0.16, z);
+  scene.add(stool);
+}
+addStool(-2.7, 22);
+addStool(-2.45, 23.1);
+addStool(2.6, 46);
+addStool(2.7, 70);
+addStool(-2.65, 100);
+
 const finishZ = 188;
-const finish = addBox(7.2, 0.25, 0.4, mats.finish, 20, 0.2, finishZ, false);
-const postL = addBox(0.3, 3.2, 0.3, mats.finish, 16.4, 1.6, finishZ, false);
-const postR = addBox(0.3, 3.2, 0.3, mats.finish, 23.6, 1.6, finishZ, false);
-void finish;
-void postL;
-void postR;
+addBox(7.2, 0.25, 0.4, mats.finish, 20, 0.2, finishZ, false);
+addBox(0.3, 3.2, 0.3, mats.finish, 16.4, 1.6, finishZ, false);
+addBox(0.3, 3.2, 0.3, mats.finish, 23.6, 1.6, finishZ, false);
+addLantern(18.2, 3.4, finishZ);
+addLantern(21.8, 3.4, finishZ);
 
 const bike = new THREE.Group();
-const body = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.38, 1.5), mats.bike);
-body.position.y = 0.55;
-const seat = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.18, 0.5), mats.rider);
-seat.position.set(0, 0.82, -0.15);
-const rider = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.7, 0.32), mats.rider);
-rider.position.set(0, 1.2, -0.05);
-const wheelF = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.55, 0.55), mats.block);
-wheelF.position.set(0, 0.28, 0.62);
+const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 1.35), mats.bike);
+body.position.y = 0.52;
+const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.46), mats.tire);
+seat.position.set(0, 0.74, -0.12);
+const rider = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.62, 0.28), mats.rider);
+rider.position.set(0, 1.12, -0.04);
+const hat = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 10), mats.hat);
+hat.position.set(0, 1.52, -0.04);
+const wheelF = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.1, 12), mats.tire);
+wheelF.rotation.z = Math.PI / 2;
+wheelF.position.set(0, 0.26, 0.58);
 const wheelB = wheelF.clone();
-wheelB.position.z = -0.58;
-bike.add(body, seat, rider, wheelF, wheelB);
+wheelB.position.z = -0.52;
+const bar = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.05, 0.05), mats.tire);
+bar.position.set(0, 0.95, 0.42);
+bike.add(body, seat, rider, hat, wheelF, wheelB, bar);
 scene.add(bike);
 
 const keys = { gas: false, brake: false, left: false, right: false };
@@ -172,7 +298,7 @@ function showEnd(won) {
   document.getElementById("end-title").textContent = won ? "Xong!" : "Chưa tới đích";
   document.getElementById("end-detail").textContent = won
     ? `Thời gian ${state.time.toFixed(1)}s · Điểm ${Math.round(state.score)} · Va chạm ${state.hits}`
-    : "Hết 90 giây. Thử lại và né các khối xám.";
+    : "Hết 90 giây. Thử lại và né xe đang đỗ.";
 }
 
 function begin() {
@@ -229,6 +355,8 @@ const camLook = new THREE.Vector3();
 
 function tick() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  shopGlow.position.set(state.x, 2.4, state.z + 6);
+
   if (state.mode === "play") {
     state.time += dt;
     state.invuln = Math.max(0, state.invuln - dt);
@@ -237,7 +365,6 @@ function tick() {
     if (keys.brake) state.speed -= 22 * dt;
     state.speed = Math.max(0, Math.min(16, state.speed));
     const steer = (keys.left ? 1 : 0) - (keys.right ? 1 : 0);
-    // Facing +Z, a left turn decreases yaw.
     state.yaw -= steer * 1.8 * dt * (0.35 + state.speed / 16);
 
     const nx = state.x + Math.sin(state.yaw) * state.speed * dt;

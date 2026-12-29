@@ -10,7 +10,7 @@ html, body {
   margin: 0;
   height: 100%;
   overflow: hidden;
-  background: #8d8d8d;
+  background: #8a9094;
   color: var(--paper);
   font-family: "Segoe UI", "Be Vietnam Pro", sans-serif;
   touch-action: none;
@@ -35,7 +35,7 @@ html, body {
   gap: 10px;
   padding: 24px;
   text-align: center;
-  background: rgba(20, 20, 20, 0.55);
+  background: rgba(28, 22, 16, 0.48);
 }
 
 .eyebrow {
