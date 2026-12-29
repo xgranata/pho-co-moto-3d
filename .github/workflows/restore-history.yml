@@ -14,17 +14,36 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Restore bundle history onto main
+      - name: Replay bundle history onto main
         run: |
           set -euo pipefail
           if [ ! -d .restore ]; then
             echo "nothing to restore"
             exit 0
           fi
-          cat .restore/part* > bundle.b64
-          base64 -d bundle.b64 > history.bundle
-          echo "49f9a10747fb09b28edb5747577bc518c9991cd0850c5c88b2604d358e928849  history.bundle" | sha256sum -c -
-          git bundle verify history.bundle
-          git fetch history.bundle refs/heads/cursor/pho-co-moto-3d-6eb8:refs/heads/restored
-          test "$(git rev-parse restored)" = "56e3ee56045c4352e6d6974bc4fb31e91fc78328"
-          git push --force origin restored:refs/heads/main
+          cat .restore/part* > /tmp/bundle.b64
+          base64 -d /tmp/bundle.b64 > /tmp/history.bundle
+          echo "49f9a10747fb09b28edb5747577bc518c9991cd0850c5c88b2604d358e928849  /tmp/history.bundle" | sha256sum -c -
+          git bundle verify /tmp/history.bundle
+          git fetch -q /tmp/history.bundle refs/heads/cursor/pho-co-moto-3d-6eb8
+          TIP=$(git rev-parse FETCH_HEAD)
+          test "$TIP" = "56e3ee56045c4352e6d6974bc4fb31e91fc78328"
+          BASE=$(git rev-parse "$TIP~9")
+          # keep the workflow files exactly as they are on main (the Actions token may not change workflows)
+          rm -rf /tmp/keep && mkdir -p /tmp/keep && cp -a .github /tmp/keep/
+          parent=$(git rev-parse HEAD)
+          for c in $(git rev-list --reverse "$BASE..$TIP"); do
+            git read-tree --reset -u "$c"
+            git ls-files -z | xargs -0 -r git rm -q --cached -- >/dev/null
+            git clean -fdxq
+            git checkout -q "$c" -- .
+            rm -rf .github
+            cp -a /tmp/keep/.github .github
+            git add -A
+            tree=$(git write-tree)
+            parent=$(GIT_AUTHOR_NAME="$(git log -1 --format=%an $c)" GIT_AUTHOR_EMAIL="$(git log -1 --format=%ae $c)" GIT_AUTHOR_DATE="$(git log -1 --format=%aD $c)" \
+              GIT_COMMITTER_NAME="$(git log -1 --format=%cn $c)" GIT_COMMITTER_EMAIL="$(git log -1 --format=%ce $c)" GIT_COMMITTER_DATE="$(git log -1 --format=%cD $c)" \
+              git commit-tree "$tree" -p "$parent" -m "$(git log -1 --format=%B $c)")
+            echo "$c -> $parent $(git log -1 --format=%s $c)"
+          done
+          git push origin "$parent:refs/heads/main"
